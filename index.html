@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>نبرد تانک‌ها</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#101820;color:#f5f7fa;font-family:Tahoma,Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+main{width:min(100%,760px);padding:14px;display:grid;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:20px;margin:0}.pill{background:#263746;padding:8px 12px;border-radius:20px;font-size:13px}
+#arena{width:100%;aspect-ratio:4/3;background:#385b38;border:3px solid #6f8e57;border-radius:14px;display:block;touch-action:none}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,48px);gap:5px;justify-content:center}
+button{border:0;border-radius:12px;background:#263746;color:white;font-size:20px;font-weight:bold;touch-action:none}
+.pad button{min-height:46px}.fire{height:100%;min-height:100px;background:#b64035;font-size:18px}
+.note{font-size:12px;color:#b9c7d2;text-align:center;line-height:1.7}
+#status{font-size:13px;color:#d9e8d2}
+</style>
+</head>
+<body>
+<main>
+<header><h1>🚜 نبرد تانک‌ها</h1><span class="pill" id="score">امتیاز: ۰</span></header>
+<canvas id="arena" width="800" height="600" aria-label="میدان تمرینی تانک"></canvas>
+<div class="controls">
+  <div class="pad">
+    <span></span><button data-dir="up">▲</button><span></span>
+    <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+  </div>
+  <button class="fire" id="fire">شلیک ●</button>
+</div>
+<div class="note" id="status">نسخه آزمایشی تک‌نفره است؛ با دکمه‌ها حرکت کن و به هدف‌های نارنجی شلیک کن.</div>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();tg.setHeaderColor('#101820');tg.setBackgroundColor('#101820');}
+const canvas=document.getElementById('arena'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
+const tank={x:400,y:300,a:0,speed:3.1};
+let bullets=[],targets=[],score=0,keys=new Set(),lastShot=0;
+const walls=[{x:105,y:95,w:130,h:34},{x:565,y:105,w:130,h:34},{x:160,y:430,w:145,h:34},{x:515,y:430,w:145,h:34},{x:365,y:90,w:70,h:90},{x:365,y:420,w:70,h:90}];
+function spawn(){targets=[];for(let i=0;i<5;i++)targets.push({x:90+Math.random()*620,y:70+Math.random()*460,r:17});}
+function blocked(x,y,r=17){return x-r<0||y-r<0||x+r>800||y+r>600||walls.some(w=>x+r>w.x&&x-r<w.x+w.w&&y+r>w.y&&y-r<w.y+w.h);}
+function drawTank(x,y,a,color='#d6e65b'){
+ ctx.save();ctx.translate(x,y);ctx.rotate(a);
+ ctx.fillStyle='#24342b';ctx.fillRect(-21,-17,42,34);
+ ctx.fillStyle=color;ctx.fillRect(-15,-13,30,26);
+ ctx.fillStyle='#18252b';ctx.fillRect(0,-4,30,8);
+ ctx.beginPath();ctx.arc(-2,0,8,0,Math.PI*2);ctx.fillStyle='#8ba54b';ctx.fill();
+ ctx.restore();
+}
+function render(){
+ ctx.clearRect(0,0,800,600);ctx.fillStyle='#466f42';ctx.fillRect(0,0,800,600);
+ ctx.strokeStyle='rgba(255,255,255,.07)';for(let x=0;x<800;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,600);ctx.stroke()}for(let y=0;y<600;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(800,y);ctx.stroke()}
+ walls.forEach(w=>{ctx.fillStyle='#66736c';ctx.fillRect(w.x,w.y,w.w,w.h);ctx.strokeStyle='#a5b1a7';ctx.strokeRect(w.x,w.y,w.w,w.h)});
+ targets.forEach(t=>{ctx.fillStyle='#e87532';ctx.beginPath();ctx.arc(t.x,t.y,t.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffd5a5';ctx.fillRect(t.x-4,t.y-4,8,8)});
+ bullets.forEach(b=>{ctx.fillStyle='#ffe66d';ctx.beginPath();ctx.arc(b.x,b.y,5,0,Math.PI*2);ctx.fill()});
+ drawTank(tank.x,tank.y,tank.a);requestAnimationFrame(update);
+}
+function shoot(){const now=Date.now();if(now-lastShot<300)return;lastShot=now;bullets.push({x:tank.x+Math.cos(tank.a)*30,y:tank.y+Math.sin(tank.a)*30,vx:Math.cos(tank.a)*7,vy:Math.sin(tank.a)*7,life:90});}
+function update(){
+ let dx=0,dy=0;if(keys.has('up'))dy-=1;if(keys.has('down'))dy+=1;if(keys.has('left'))dx-=1;if(keys.has('right'))dx+=1;
+ if(dx||dy){tank.a=Math.atan2(dy,dx);let len=Math.hypot(dx,dy);let nx=tank.x+dx/len*tank.speed,ny=tank.y+dy/len*tank.speed;if(!blocked(nx,ny)){tank.x=nx;tank.y=ny;}}
+ bullets=bullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;b.life--;if(b.life<=0||blocked(b.x,b.y,4))return false;
+  const i=targets.findIndex(t=>Math.hypot(t.x-b.x,t.y-b.y)<t.r+5);if(i>=0){targets.splice(i,1);score+=10;scoreEl.textContent='امتیاز: '+score.toLocaleString('fa-IR');if(!targets.length)spawn();return false;}return true;});
+ render();
+}
+document.querySelectorAll('[data-dir]').forEach(btn=>{const d=btn.dataset.dir;btn.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(d);btn.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>btn.addEventListener(ev,()=>keys.delete(d)));});
+document.getElementById('fire').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});
+window.addEventListener('keydown',e=>{const map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(map[e.key]){keys.add(map[e.key]);e.preventDefault()}if(e.code==='Space')shoot()});
+window.addEventListener('keyup',e=>{const map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(map[e.key])keys.delete(map[e.key])});
+spawn();render();
+</script>
+</body></html>
